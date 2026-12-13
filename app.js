@@ -1,130 +1,191 @@
-const RELEASES_API = "https://api.github.com/repos/official-knightly/Veloce-MC/releases?per_page=20";
-const RELEASES_PAGE = "https://github.com/official-knightly/Veloce-MC/releases";
-const platformCards = [...document.querySelectorAll("[data-platform]")];
-const releaseMeta = document.getElementById("release-meta");
-const toast = document.getElementById("toast");
+(() => {
+  "use strict";
 
-document.getElementById("year").textContent = new Date().getFullYear();
+  const RELEASE_API = "https://api.github.com/repos/official-knightly/Veloce-MC/releases/latest";
+  const RELEASE_PAGE = "https://github.com/official-knightly/Veloce-MC/releases/latest";
+  const $ = (id) => document.getElementById(id);
 
-function detectPlatform() {
-  const ua = navigator.userAgent.toLowerCase();
-  if (/android/.test(ua)) return "android";
-  if (/macintosh|mac os x/.test(ua)) return "macos";
-  if (/windows/.test(ua)) return "windows";
-  if (/linux|x11/.test(ua)) return "linux";
-  return null;
-}
+  const year = $("year");
+  if (year) year.textContent = String(new Date().getFullYear());
 
-function classifyAsset(asset) {
-  const name = asset.name.toLowerCase();
-  if (/\.(blockmap|yml|yaml|json|sha256|sig|txt)$/.test(name)) return null;
-  if (/\.(exe|msi|appx|msix)$/.test(name)) return "windows";
-  if (/\.(dmg|pkg)$/.test(name)) return "macos";
-  if (/\.(appimage|deb|rpm|tar\.xz|tar\.gz)$/.test(name)) return "linux";
-  if (/\.apk$/.test(name)) return "android";
-  return null;
-}
+  const menuToggle = document.querySelector(".menu-toggle");
+  const nav = $("primary-nav");
+  if (menuToggle && nav) {
+    menuToggle.addEventListener("click", () => {
+      const open = menuToggle.getAttribute("aria-expanded") !== "true";
+      menuToggle.setAttribute("aria-expanded", String(open));
+      menuToggle.setAttribute("aria-label", open ? "Close navigation" : "Open navigation");
+      nav.classList.toggle("open", open);
+    });
+    nav.querySelectorAll("a").forEach((link) => {
+      link.addEventListener("click", () => {
+        menuToggle.setAttribute("aria-expanded", "false");
+        menuToggle.setAttribute("aria-label", "Open navigation");
+        nav.classList.remove("open");
+      });
+    });
+  }
 
-function architectureScore(name, platform) {
-  const n = name.toLowerCase();
-  const arm = /arm64|aarch64/.test(n);
-  const x64 = /x64|x86_64|amd64/.test(n);
-  const isArmDevice = /arm|aarch64/.test(navigator.userAgent.toLowerCase()) && platform !== "android";
-  if (platform === "macos") return isArmDevice ? (arm ? 5 : x64 ? 1 : 3) : (x64 ? 5 : arm ? 1 : 3);
-  if (platform === "linux") return isArmDevice ? (arm ? 5 : x64 ? 1 : 3) : (x64 ? 5 : arm ? 1 : 3);
-  if (platform === "windows") return /x64|amd64/.test(n) ? 5 : /arm64/.test(n) ? 1 : 3;
-  return 3;
-}
+  function detectPlatform() {
+    const ua = navigator.userAgent.toLowerCase();
+    if (/windows/.test(ua)) return "windows";
+    if (/macintosh|mac os x/.test(ua)) return "macos";
+    if (/linux|x11/.test(ua)) return "linux";
+    return null;
+  }
 
-function formatSize(bytes) {
-  if (!Number.isFinite(bytes) || bytes <= 0) return "";
-  const units = ["B", "KB", "MB", "GB"];
-  let size = bytes;
-  let index = 0;
-  while (size >= 1024 && index < units.length - 1) { size /= 1024; index++; }
-  return size.toFixed(index > 0 ? 1 : 0) + " " + units[index];
-}
+  function formatSize(bytes) {
+    if (!Number.isFinite(bytes) || bytes <= 0) return "";
+    return (bytes / 1048576).toFixed(1) + " MB";
+  }
 
-function chooseAsset(assets, platform) {
-  const candidates = assets
-    .filter(asset => classifyAsset(asset) === platform)
-    .sort((a, b) => architectureScore(b.name, platform) - architectureScore(a.name, platform));
-  return candidates[0] || null;
-}
+  function installersOnly(assets) {
+    return (assets || []).filter((asset) => {
+      const name = String(asset.name || "").toLowerCase();
+      if (/\.(blockmap|yml|yaml|json|sha256|sig|txt|asar|gz|zip|tar|xz)$/.test(name)) return false;
+      return /\.(exe|msi|dmg|pkg|appimage|deb|rpm)$/.test(name);
+    });
+  }
 
-function setCard(card, asset, version) {
-  const status = card.querySelector(".asset-status");
-  const button = card.querySelector(".download-button");
-  if (asset) {
-    status.textContent = [version, formatSize(asset.size)].filter(Boolean).join(" · ");
+  function findAsset(assets, platform) {
+    const patterns = {
+      windows: /\.(exe|msi)$/i,
+      macos: /\.(dmg|pkg)$/i,
+      linux: /\.(appimage|deb|rpm)$/i
+    };
+    const matches = assets.filter((asset) => patterns[platform].test(asset.name));
+    if (!matches.length) return null;
+
+    if (platform === "windows") {
+      return matches.find((asset) => /win32-x64|win-x64|windows-x64/i.test(asset.name)) || matches[0];
+    }
+    if (platform === "linux") {
+      return matches.find((asset) => /x86_64|x64|amd64/i.test(asset.name)) || matches[0];
+    }
+    return matches.find((asset) => /x64\.dmg$/i.test(asset.name)) ||
+      matches.find((asset) => /arm64\.dmg$/i.test(asset.name)) || matches[0];
+  }
+
+  function setDownload(platform, asset, version) {
+    const status = $(platform + "-status");
+    const button = $(platform + "-download");
+    const note = $(platform + "-note");
+    if (!status || !button) return;
+
+    if (!asset) {
+      status.textContent = "Not included in the latest release";
+      button.hidden = true;
+      if (note) note.textContent = "No matching installer was published.";
+      return;
+    }
+
+    status.textContent = version + " · " + formatSize(asset.size);
     button.href = asset.browser_download_url;
     button.setAttribute("download", "");
-    button.setAttribute("aria-label", "Download Veloce for " + card.dataset.platform + ": " + asset.name);
+    button.setAttribute("aria-label", "Download Veloce " + version + " for " + platform + ": " + asset.name);
     button.hidden = false;
-  } else {
-    status.textContent = "Not published yet";
-    button.hidden = true;
+    if (note) note.textContent = asset.name;
   }
-}
 
-function showToast(message) {
-  toast.textContent = message;
-  toast.classList.add("visible");
-  window.setTimeout(() => toast.classList.remove("visible"), 4200);
-}
-
-async function loadReleases() {
-  try {
-    const response = await fetch(RELEASES_API, {
-      headers: { Accept: "application/vnd.github+json" },
-      cache: "no-store"
+  function setMacAlternates(assets, version, selected) {
+    const host = $("macos-alternates");
+    if (!host) return;
+    host.replaceChildren();
+    const alternatives = assets.filter((asset) => /\.dmg$/i.test(asset.name) && asset.id !== selected?.id);
+    alternatives.forEach((asset) => {
+      const link = document.createElement("a");
+      link.href = asset.browser_download_url;
+      link.textContent = /arm64/i.test(asset.name) ? "Apple silicon" : "Intel";
+      link.setAttribute("download", "");
+      link.setAttribute("aria-label", "Download Veloce " + version + " for " + link.textContent + ": " + asset.name);
+      host.append(link);
     });
-    if (!response.ok) throw new Error("Release service returned " + response.status);
-    const releases = await response.json();
-    const published = releases
-      .filter(release => !release.draft && !release.prerelease && release.published_at)
-      .sort((a, b) => new Date(b.published_at) - new Date(a.published_at));
-
-    if (!published.length) throw new Error("No public releases are available yet.");
-
-    const latest = published[0];
-    const allAssets = published.flatMap(release =>
-      (release.assets || []).map(asset => ({ ...asset, releaseName: release.name || release.tag_name }))
-    );
-
-    for (const card of platformCards) {
-      const platform = card.dataset.platform;
-      const asset = chooseAsset(allAssets, platform);
-      const assetVersion = asset?.releaseName || latest.name || latest.tag_name;
-      setCard(card, asset, assetVersion);
-    }
-
-    const device = detectPlatform();
-    const detectedAsset = device ? chooseAsset(allAssets, device) : null;
-    releaseMeta.innerHTML = "";
-    const label = document.createElement("span");
-    label.textContent = "Latest public release: " + (latest.name || latest.tag_name);
-    releaseMeta.append(label);
-
-    if (device && detectedAsset) {
-      const card = document.querySelector('[data-platform="' + device + '"]');
-      card?.classList.add("device-detected");
-    } else if (device) {
-      showToast("No published installer for your device yet. You can still check the release history.");
-    }
-  } catch (error) {
-    releaseMeta.textContent = "Release information is temporarily unavailable";
-    platformCards.forEach(card => {
-      card.querySelector(".asset-status").textContent = "Check release history";
-      const button = card.querySelector(".download-button");
-      button.hidden = false;
-      button.href = RELEASES_PAGE;
-      button.textContent = "View releases ↗";
-      button.classList.remove("button-dark");
-      button.classList.add("button-outline");
-    });
-    showToast("Could not load the latest downloads. Open the release history to check manually.");
   }
-}
 
-loadReleases();
+  function setHeroDownload(platform, asset, version) {
+    const button = $("hero-download");
+    const label = $("hero-download-label");
+    const subtitle = $("hero-download-subtitle");
+    if (!button || !label || !subtitle) return;
+
+    if (asset) {
+      button.href = asset.browser_download_url;
+      button.setAttribute("download", "");
+      label.textContent = "Download for " + (platform === "macos" ? "macOS" : platform.charAt(0).toUpperCase() + platform.slice(1));
+      subtitle.textContent = version + " · " + formatSize(asset.size);
+    } else {
+      button.href = "#downloads";
+      label.textContent = "Choose your download";
+      subtitle.textContent = "Windows, macOS and Linux";
+    }
+  }
+
+  async function loadLatestRelease() {
+    const error = $("download-error");
+    try {
+      const response = await fetch(RELEASE_API, {
+        headers: { Accept: "application/vnd.github+json" },
+        cache: "no-store"
+      });
+      if (!response.ok) throw new Error("GitHub returned " + response.status);
+      const release = await response.json();
+      if (release.draft || release.prerelease || !release.published_at) {
+        throw new Error("The latest release is not a published stable build.");
+      }
+
+      const version = release.name || release.tag_name || "Latest";
+      const assets = installersOnly(release.assets);
+      const windows = findAsset(assets, "windows");
+      const macos = findAsset(assets, "macos");
+      const linux = findAsset(assets, "linux");
+
+      setDownload("windows", windows, version);
+      setDownload("macos", macos, version);
+      setDownload("linux", linux, version);
+      setMacAlternates(assets, version, macos);
+
+      const detected = detectPlatform();
+      const detectedAsset = detected === "windows" ? windows : detected === "macos" ? macos : detected === "linux" ? linux : null;
+      setHeroDownload(detected, detectedAsset, version);
+
+      const status = $("release-status");
+      if (status) status.textContent = "Latest stable release: " + version;
+      const heroVersion = $("hero-version");
+      if (heroVersion) heroVersion.textContent = release.tag_name || "LATEST";
+      const downloadVersion = $("download-version");
+      if (downloadVersion) downloadVersion.textContent = version.toUpperCase();
+
+      if (error) error.hidden = true;
+      if (!assets.length) throw new Error("No installer files were found in the latest release.");
+    } catch (err) {
+      const status = $("release-status");
+      if (status) status.textContent = "Latest release information is unavailable";
+      if (error) {
+        error.hidden = false;
+        error.textContent = "Could not load the latest Veloce installers. " + (err.message || "Please try again.") + " Open the official release page instead.";
+      }
+      ["windows", "macos", "linux"].forEach((platform) => {
+        const button = $(platform + "-download");
+        const state = $(platform + "-status");
+        if (button) {
+          button.href = RELEASE_PAGE;
+          button.hidden = false;
+          button.textContent = "Open GitHub release ↗";
+          button.classList.remove("button-primary");
+          button.classList.add("button-outline");
+        }
+        if (state) state.textContent = "Check latest release";
+      });
+      const heroButton = $("hero-download");
+      if (heroButton) {
+        heroButton.href = RELEASE_PAGE;
+        const label = $("hero-download-label");
+        const subtitle = $("hero-download-subtitle");
+        if (label) label.textContent = "Open latest release";
+        if (subtitle) subtitle.textContent = "GitHub downloads";
+      }
+    }
+  }
+
+  loadLatestRelease();
+})();
