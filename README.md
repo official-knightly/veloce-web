@@ -1,39 +1,38 @@
 # Veloce download website
 
-A lightweight, static installer website for Veloce. This repository contains only the download portal; it does not contain or modify the Veloce desktop or mobile application.
-
-## Website
-
-The site uses an original Veloce identity with a dark, Minecraft-inspired gaming aesthetic: a cinematic hero, feature panels, platform download cards, installation steps, FAQs, and responsive navigation.
-
-The visual direction takes broad inspiration from premium Minecraft client websites such as Lunar Client. It does not use Lunar Client logos, proprietary artwork, or brand assets.
+A lightweight static download website for the Veloce Minecraft launcher. This repository contains only the website; it does not contain or modify the launcher application.
 
 ## Features
 
-- Responsive Veloce-branded download page.
-- Dark gaming visual design with original CSS-built decorative artwork.
-- Live release and asset discovery from the public GitHub Releases API.
-- Platform matching for Windows, macOS, Linux, and Android APKs.
-- Draft and prerelease builds are excluded from public download buttons.
-- Downloads link directly to published release assets; files are not rehosted or repackaged.
-- Keyboard focus states, semantic landmarks, descriptive links, and reduced-motion support.
-- No AI integrations, backend, account system, or tracking.
+- Veloce-branded, responsive gaming website with a Lunar Client-inspired visual direction.
+- Uses the supplied \`preview.png\` image as a clickable preview card.
+- Shows only the latest published stable Veloce release.
+- Displays real installer downloads for Windows, macOS, and Linux when those files exist.
+- Filters out updater metadata, blockmaps, raw ASAR bundles, checksums, and other non-installer release files.
+- Links directly to official GitHub release assets.
+- No old-release library, unrelated product downloads, AI integrations, account system, or tracking.
 
-## Local preview
+## Preview and local testing
 
-Open `index.html` in a browser, or serve the folder with any static web server.
-
-## Deployment
-
-Deploy the repository root as a static site on Vercel, Netlify, GitHub Pages, or any static host. No build command or install step is required.
+Keep \`preview.png\` and \`logo.png\` in the repository root. Open \`index.html\` in a browser or serve this folder with a static web server.
 
 ## Release source
 
-The page reads published releases from the Veloce release repository through the public GitHub API. New supported installers appear automatically after a release is published. Draft and prerelease builds are intentionally excluded.
+The website reads only the latest published release from:
+
+\`https://api.github.com/repos/official-knightly/Veloce-MC/releases/latest\`
+
+It does not list older releases. Installer links are generated from the assets published in that latest release.
+
+## Deployment
+
+Deploy the repository root as a static website on Vercel, Netlify, GitHub Pages, or another static host. No build command or dependency installation is required.
 
 ## Files
 
-- `index.html` — page structure and content
-- `styles.css` — design tokens, visual design, responsive layout, and component states
-- `app.js` — release lookup, platform detection, and asset selection
-- `favicon.svg` — Veloce site icon
+- \`index.html\` — site structure and copy
+- \`styles.css\` — responsive visual design
+- \`app.js\` — latest-release lookup and installer filtering
+- \`preview.png\` — website preview image
+- \`logo.png\` — Veloce logo
+- \`favicon.svg\` — browser icon
