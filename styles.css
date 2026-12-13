@@ -26,6 +26,7 @@
   --motion-fast: 180ms;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html { scroll-behavior: smooth; scroll-padding-top: 90px; }
 body { margin: 0; background: var(--color-paper); color: var(--color-ink); font: 400 var(--font-size-base)/var(--line-height-base) var(--font-primary); -webkit-font-smoothing: antialiased; }
 a { color: inherit; }
